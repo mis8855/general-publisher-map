@@ -1,7 +1,7 @@
 // 일반 출판사 시장 지도: 로그인, 상단 막대, Supabase에서 데이터 읽기(다섯 화면이 함께 쓴다)
 (function () {
-  const SB_URL = 'https://uerntgyxjeerbdetomlk.supabase.co';
-  const SB_KEY = 'sb_publishable_8EjqrDRU-NTU3cHGyGln9w_NOLtzmTp';   // 공개해도 되는 열쇠. 읽기는 로그인과 허용 목록이 막는다
+  const SB_URL = 'https://gkbfeqjfzmhyhicuaohz.supabase.co';
+  const SB_KEY = 'sb_publishable_YTBNM5qSbvl9x1Nze6_xrw_x4lUXF7Q';   // 공개해도 되는 열쇠. 읽기는 로그인과 허용 목록이 막는다
   const GRP = 'gen', PRE = 'gen/';
   const sb = window.sb = supabase.createClient(SB_URL, SB_KEY);
   // 비공개 이미지 주소. 아직 받지 못한 그림은 빈 주소를 돌려준다
@@ -59,7 +59,7 @@ body.locked>*:not(.gx-gate){display:none!important}
   const all = async (table, cols, orders) => {
     let out = [];
     for (let off = 0; ; off += 1000) {
-      let q = sb.from(table).select(cols).eq('grp', GRP);
+      let q = sb.from('map_'+table).select(cols).eq('grp', GRP);
       orders.forEach(([c, asc]) => { q = q.order(c, { ascending: asc !== false }); });
       const { data, error } = await q.range(off, off + 999);
       if (error) throw error;
@@ -74,14 +74,14 @@ body.locked>*:not(.gx-gate){display:none!important}
     if (!c || c.uid !== uid || !(c.exp > now)) c = { uid, exp: now + 6 * 864e5, urls: {} };
     const need = paths.map(p => PRE + p).filter(p => !c.urls[p]);
     for (let i = 0; i < need.length; i += 200) {
-      const { data, error } = await sb.storage.from('media').createSignedUrls(need.slice(i, i + 200), 7 * 86400);
+      const { data, error } = await sb.storage.from('map-media').createSignedUrls(need.slice(i, i + 200), 7 * 86400);
       if (error) throw error;
       data.forEach(d => { if (d.signedUrl && d.path) c.urls[d.path] = d.signedUrl; });
     }
     if (need.length) { try { localStorage.setItem(KEY, JSON.stringify(c)); } catch (_) { } }
     window.__media = c.urls;
   };
-  const meta = async () => { const { data, error } = await sb.from('app_meta').select('key,value').eq('grp', GRP); if (error) throw error; return Object.fromEntries(data.map(r => [r.key, r.value])); };
+  const meta = async () => { const { data, error } = await sb.from('map_app_meta').select('key,value').eq('grp', GRP); if (error) throw error; return Object.fromEntries(data.map(r => [r.key, r.value])); };
   const books = async M => {
     const P = M.cover.pubs, rows = await all('books', 'data', [['pub_date', false], ['id']]);
     return rows.map(r => r.data).sort((a, b) => P.indexOf(a.pub) - P.indexOf(b.pub) || b.date.localeCompare(a.date) || (a.id < b.id ? -1 : 1));
@@ -95,7 +95,7 @@ body.locked>*:not(.gx-gate){display:none!important}
     D.coverage = Object.fromEntries(M.cover.pubs.map(p => { const L = B.filter(b => b.pub === p); return [p, { total: L.length, with: L.filter(b => has.has(b.id)).length }]; }));
     return D;
   };
-  const reports = async () => { const { data, error } = await sb.from('reports').select('report_date,title,findings,profiles,doc_url').eq('grp', GRP).order('report_date', { ascending: false }); if (error) throw error; return data; };
+  const reports = async () => { const { data, error } = await sb.from('map_reports').select('report_date,title,findings,profiles,doc_url').eq('grp', GRP).order('report_date', { ascending: false }); if (error) throw error; return data; };
 
   const LOAD = {
     async cover(uid) {
@@ -117,7 +117,7 @@ body.locked>*:not(.gx-gate){display:none!important}
     async sns(uid) {
       const M = await meta(), B = await books(M);
       if (!B.length) return false;
-      const [acc, rows] = await Promise.all([sb.from('sns_accounts').select('data').eq('grp', GRP), all('sns_posts', 'data', [['seq'], ['url']])]);
+      const [acc, rows] = await Promise.all([sb.from('map_sns_accounts').select('data').eq('grp', GRP), all('sns_posts', 'data', [['seq'], ['url']])]);
       if (acc.error) throw acc.error;
       const P = M.cover.pubs, PL = ['ig', 'x', 'th'];
       window.SNS = {
@@ -134,7 +134,7 @@ body.locked>*:not(.gx-gate){display:none!important}
     async home(uid) {
       const M = await meta(), B = await books(M);
       if (!B.length) return false;
-      const [D, sum, R] = await Promise.all([promo(M, B), sb.rpc('sns_summary', { g: GRP }), reports()]);
+      const [D, sum, R] = await Promise.all([promo(M, B), sb.rpc('map_sns_summary', { g: GRP }), reports()]);
       if (sum.error) throw sum.error;
       window.HOME = { cover: cover(M, B), promo: D, sns: sum.data, snsMeta: M.sns.meta, reports: R };
       const top = [...B].sort((a, b) => b.sp - a.sp).filter((b, i, a) => a.findIndex(x => x.pub === b.pub) === i).slice(0, 4);
@@ -152,7 +152,7 @@ body.locked>*:not(.gx-gate){display:none!important}
     },
   };
   window.loadReport = async d => {
-    const { data, error } = await sb.from('reports').select('report_date,title,lead,body,toc,doc_url').eq('grp', GRP).eq('report_date', d).single();
+    const { data, error } = await sb.from('map_reports').select('report_date,title,lead,body,toc,doc_url').eq('grp', GRP).eq('report_date', d).single();
     if (error) throw error;
     window.REPORT = { title: data.title, asof: data.report_date, lead: data.lead || '', body: data.body, toc: data.toc || [], doc_url: data.doc_url };
   };
